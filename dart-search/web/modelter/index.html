@@ -1953,7 +1953,7 @@ function quickFieldKeys(deal){
 let cur="office";
 let state={};
 /* 빌드 스탬프: tools/stamp-build.js */
-window.MT_BUILD='2026-11-16·7297e985f0';
+window.MT_BUILD='2026-12-11·7355fdfedd';
 function mtBuild(){ try{ return (window.MT_BUILD&&window.MT_BUILD!=='DEV')?window.MT_BUILD:''; }catch(e){ return ''; } }
 
 try{ var _fu=document.getElementById('footUpd'); if(_fu){ var _bd=(mtBuild()||'').split('\u00b7')[0]; _fu.textContent=_bd||'2026'; } }catch(e){}
@@ -5891,8 +5891,10 @@ const XLTMPL={"sheets":[{"name":"00_Cover","hidden":false,"cells":[{"r":"B1","ro
     [16,'1F3864',true],[10,'808080',false],[10,'808080',false],
     [10,'0000FF',false],[10,'008000',false],[10,'008000',true],
     [10,'0000FF',true],[13,'1A1A1A',true],[13,'008000',true],
-    [12,'1A1A1A',true],[12,'008000',true]
-  ].map(function(f){return '<font>'+(f[2]?'<b/>':'')+'<sz val="'+f[0]+'"/><color rgb="FF'+f[1]+'"/><name val="맑은 고딕"/></font>';});
+    [12,'1A1A1A',true],[12,'008000',true],
+    [10,'2F5496',false,true]
+  ].map(function(f){return '<font>'+(f[2]?'<b/>':'')+(f[3]?'<u/>':'')+'<sz val="'+f[0]+'"/><color rgb="FF'+f[1]+'"/><name val="맑은 고딕"/></font>';});
+  var NEW_DEAL_LINK_FONT=FONTS.length-1;
   var FILLS=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'].concat(
     ['1F3864','2F5496','2F5496','FFFFFF','FFFFFF'].map(function(c){return '<fill><patternFill patternType="solid"><fgColor rgb="FF'+c+'"/><bgColor indexed="64"/></patternFill></fill>';}));
   var BORDERS=[
@@ -6321,6 +6323,17 @@ const XLTMPL={"sheets":[{"name":"00_Cover","hidden":false,"cells":[{"r":"B1","ro
     });
     var fixedHeight=0;for(var fr=1;fr<=9;fr++)fixedHeight+=ar.rowHeights[fr]||23;
     if(fixedHeight>330)ar.freeze='C5';
+
+    // Cells with long text can leave reserved merged rows below the last value.
+    var footerRow=ar.merges.reduce(function(max,range){
+      return Math.max(max,splitRef(range.split(':')[1]).row);
+    },last(ar))+2;
+    text(ar,'B'+footerRow,'모델터 (modelter.com)','no');
+    var newDealLink=text(ar,'C'+footerRow,'새 딜 검토하기','lb');
+    newDealLink.link='https://modelter.com/?src=xlsx';
+    newDealLink.font=NEW_DEAL_LINK_FONT;
+    ar.rowHeights[footerRow]=24;
+
     t.sheets=order.filter(function(n){return dest[n];}).map(function(n){return dest[n];}).concat(t.sheets.filter(function(sh){return sh.hidden;}).map(function(sh){return dest[sh.name]||sh;}));
   }
 

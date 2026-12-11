@@ -211,7 +211,7 @@ function workbook(bytes) {
       const inline = tags(c.content, 't').map(t => decode(t.content)).join('');
       return [c.r, { ...c, value: c.t === 's' ? strings[Number(value && value.content)] : c.t === 'inlineStr' ? inline : value ? decode(value.content) : '', formula: formula ? decode(formula.content) : null }];
     }));
-    return { ...s, xml, cells, cellCount: rawCells.length, merges: tags(xml, 'mergeCell').map(m => m.ref), cols: tags(xml, 'col'), rows: new Map(tags(xml, 'row').map(r => [Number(r.r), r])) };
+    return { ...s, file, xml, cells, cellCount: rawCells.length, merges: tags(xml, 'mergeCell').map(m => m.ref), cols: tags(xml, 'col'), rows: new Map(tags(xml, 'row').map(r => [Number(r.r), r])) };
   });
   return { files, sheets, styles: xfs.map(xf => ({
     ...xf, font: fonts[Number(xf.fontId || 0)], fill: fills[Number(xf.fillId || 0)], alignment: tags(xf.content, 'alignment')[0] || {},
@@ -305,22 +305,38 @@ function styleChecks(wb, config, expected, generated) {
     }
   }
   const externalLinks = [...wb.files].filter(([name]) => /^xl\/worksheets\/_rels\/.+\.rels$/.test(name)).flatMap(([, xml]) => tags(xml, 'Relationship').filter(rel => rel.TargetMode === 'External'));
+  const newDealUrl = 'https://modelter.com/?src=xlsx';
+  const newDealLinks = externalLinks.filter(link => link.Target === newDealUrl);
+  const restoreLinks = externalLinks.filter(link => link.Target !== newDealUrl);
+  check(newDealLinks.length === (compact ? 1 : 0), config.name + ': A&R에만 새 딜 검토 링크 하나');
+  if (compact) {
+    const ar = showSheet(wb, 'A&R');
+    const footer = [...ar.cells.values()].find(c => c.value === '새 딜 검토하기');
+    const source = footer && ar.cells.get(footer.r.replace(/^C/, 'B'));
+    check(source && source.value === '모델터 (modelter.com)', config.name + ': 새 딜 링크 옆 모델터 출처');
+    const anchor = footer && tags(ar.xml, 'hyperlink').find(link => link.ref === footer.r);
+    const relFile = path.posix.join(path.posix.dirname(ar.file), '_rels', path.posix.basename(ar.file) + '.rels');
+    const rels = tags(wb.files.get(relFile), 'Relationship');
+    check(anchor && rels.some(rel => rel.Id === anchor['r:id'] && rel.TargetMode === 'External' && rel.Target === newDealUrl),
+      config.name + ': 새 딜 검토 셀이 딜 정보 없는 모델터 주소로 연결');
+    check(footer && tags(cellStyle(wb, ar, footer.r).font.content, 'u').length === 1, config.name + ': 새 딜 링크에 밑줄 표시');
+  }
   const visibleText = visible.flatMap(sheet => [...sheet.cells.values()].filter(c => !c.formula).map(c => c.value)).join('\n');
   const fullLinkFits = generated.fullRestoreUrl && generated.fullRestoreUrl.length <= 1900;
   const downloadSupportsLink = config.deal !== 'dev' && config.deal !== 'refi';
   if (downloadSupportsLink) {
     if (config.recover !== false && fullLinkFits) {
-      check(externalLinks.length === (compact ? 1 : 2), config.name + ': 정상 복원 링크는 ' + (compact ? 'A&R에 한 번' : '표지·가정표에') + ' 표시');
-      check(externalLinks.every(link => link.Target === generated.fullRestoreUrl && /#v=.+&src=xlsx$/.test(link.Target)), config.name + ': 정상 링크는 가정을 포함한 URL 유지');
-      check(externalLinks.every(link => {
+      check(restoreLinks.length === (compact ? 1 : 2), config.name + ': 정상 복원 링크는 ' + (compact ? 'A&R에 한 번' : '표지·가정표에') + ' 표시');
+      check(restoreLinks.every(link => link.Target === generated.fullRestoreUrl && /#v=.+&src=xlsx$/.test(link.Target)), config.name + ': 정상 링크는 가정을 포함한 URL 유지');
+      check(restoreLinks.every(link => {
         const code = /#v=([^&]+)/.exec(link.Target);
         return code && code[1] === generated.snapshot;
       }), config.name + ': 링크와 파일의 복원 데이터 일치');
     } else {
-      check(externalLinks.length === 0, config.name + ': 복원 불가·옵트아웃 시 외부 링크 제외');
+      check(restoreLinks.length === 0, config.name + ': 복원 불가·옵트아웃 시 가정을 담은 외부 링크 제외');
       check(!visibleText.includes('modelter.com에서 다운로드 시점 가정 열기'), config.name + ': 복원되지 않는 가정 열기 안내 없음');
     }
-    check(externalLinks.every(link => !/#src=xlsx$/.test(link.Target)), config.name + ': 가정 없는 채널 링크로 대체하지 않음');
+    check(restoreLinks.every(link => !/#src=xlsx$/.test(link.Target)), config.name + ': 복원 링크를 가정 없는 채널 링크로 대체하지 않음');
     if (config.longLink) check(generated.fullRestoreUrl.length > 1900, config.name + ': 실제 복원 URL 1900자 초과 조건 재현');
     const missingLinkNote = '가정이 많아 복원 링크를 넣지 않았습니다.';
     if (config.recover !== false && !fullLinkFits) {
